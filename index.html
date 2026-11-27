@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Divisor de Pistas — Mezclador HTML</title>
+  <style>
+    :root {
+      --bg: #0e1015;
+      --surface: #181c24;
+      --surface-2: #222834;
+      --accent: #facc15;
+      --accent-hover: #eab308;
+      --text: #f9fafb;
+      --muted: #9ca3af;
+      --solo: #22c55e;
+      --mute: #ef4444;
+      --border: #2e3646;
+    }
+
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 740px;
+    }
+
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.5rem;
+      color: var(--accent);
+    }
+
+    header p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .upload-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    input[type="file"] {
+      flex: 1 1 240px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px;
+      font-size: 0.9rem;
+    }
+
+    button {
+      background: var(--accent);
+      color: #111317;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .status {
+      margin-top: 12px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .transport {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) { background: #2c3444; }
+
+    .time-badge {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    .track-row {
+      display: grid;
+      grid-template-columns: 120px 1fr auto;
+      gap: 12px;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .track-row:last-child { margin-bottom: 0; }
+
+    .track-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .track-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .btn-mini {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-mini.is-solo {
+      background: var(--solo);
+      color: #0b130e;
+      border-color: var(--solo);
+    }
+
+    .btn-mini.is-mute {
+      background: var(--mute);
+      color: #fff;
+      border-color: var(--mute);
+    }
+
+    .download-link {
+      text-decoration: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--surface-2);
+      color: var(--accent);
+      border: 1px solid var(--border);
+    }
+
+    .hidden { display: none; }
+
+    @media (max-width: 560px) {
+      .track-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>Divisor de Pistas</h1>
+      <p>Sube una canción, envía el archivo a tu backend y mezcla cada instrumento en sincronía.</p>
+    </header>
+
+    <section class="panel">
+      <div class="upload-controls">
+        <input type="file" id="audioInput" accept="audio/*" />
+        <button id="splitBtn" type="button">Separar canción</button>
+      </div>
+      <div class="status" id="statusText">Esperando un archivo de audio...</div>
+    </section>
+
+    <section class="panel hidden" id="mixerPanel">
+      <div class="transport">
+        <button id="playBtn" type="button">Reproducir</button>
+        <button id="stopBtn" class="btn-secondary" type="button">Detener</button>
+        <span class="time-badge" id="clock">00:00 / 00:00</span>
+      </div>
+      <div id="tracksContainer"></div>
+    </section>
+  </main>
+
+  <script>
+    const STEM_NAMES = {
+      vocals: "Voz",
+      drums: "Batería",
+      bass: "Bajo",
+      other: "Otros"
+    };
+
+    const audioInput = document.getElementById("audioInput");
+    const splitBtn = document.getElementById("splitBtn");
+    const statusText = document.getElementById("statusText");
+    const mixerPanel = document.getElementById("mixerPanel");
+    const tracksContainer = document.getElementById("tracksContainer");
+    const playBtn = document.getElementById("playBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const clock = document.getElementById("clock");
+
+    let ctx = null;
+    let buffers = {};
+    let gains = {};
+    let activeSources = [];
+    let playing = false;
+    let startedAt = 0;
+    let offsetSec = 0;
+    let durationSec = 0;
+    let rafId = null;
+
+    const mixerState = {};
+    for (const key of Object.keys(STEM_NAMES)) {
+      mixerState[key] = { volume: 1, mute: false, solo: false };
+    }
+
+    function formatTime(sec) {
+      const safe = Math.max(0, Math.floor(sec || 0));
+      const m = String(Math.floor(safe / 60)).padStart(2, "0");
+      const s = String(safe % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function applyMix() {
+      const anySolo = Object.values(mixerState).some(item => item.solo);
+      for (const key of Object.keys(gains)) {
+        const st = mixerState[key];
+        const audible = anySolo ? (st.solo && !st.mute) : !st.mute;
+        gains[key].gain.value = audible ? st.volume : 0;
+      }
+    }
+
+    function stopAudio(resetPosition = true) {
+      playing = false;
+      cancelAnimationFrame(rafId);
+      activeSources.forEach(src => {
+        try { src.stop(); } catch (_) {}
+      });
+      activeSources = [];
+      if (resetPosition) offsetSec = 0;
+      playBtn.textContent = "Reproducir";
+      clock.textContent = `${formatTime(offsetSec)} / ${formatTime(durationSec)}`;
+    }
+
+    function updateClock() {
+      if (!playing) return;
+      const elapsed = offsetSec + (ctx.currentTime - startedAt);
+      if (elapsed >= durationSec) {
+        stopAudio(true);
+        return;
+      }
+      clock.textContent = `${formatTime(elapsed)} / ${formatTime(durationSec)}`;
+      rafId = requestAnimationFrame(updateClock);
+    }
+
+    function playAudio() {
+      const keys = Object.keys(buffers);
+      if (!keys.length || playing) return;
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === "suspended") ctx.resume();
+
+      activeSources = [];
+      gains = {};
+      startedAt = ctx.currentTime;
+
+      for (const key of keys) {
+        const source = ctx.createBufferSource();
+        source.buffer = buffers[key];
+        const gain = ctx.createGain();
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.start(0, offsetSec);
+        gains[key] = gain;
+        activeSources.push(source);
+      }
+
+      applyMix();
+      playing = true;
+      playBtn.textContent = "Pausar";
+      rafId = requestAnimationFrame(updateClock);
+    }
+
+    function renderTracks(stemsMap) {
+      tracksContainer.innerHTML = "";
+      for (const [key, url] of Object.entries(stemsMap)) {
+        const row = document.createElement("div");
+        row.className = "track-row";
+        row.innerHTML = `
+          <div class="track-title">${STEM_NAMES[key] || key}</div>
+          <input type="range" min="0" max="1" step="0.01" value="1" aria-label="Volumen ${STEM_NAMES[key] || key}" />
+          <div class="track-actions">
+            <button type="button" class="btn-mini solo-btn">Solo</button>
+            <button type="button" class="btn-mini mute-btn">Mute</button>
+            <a class="download-link" href="${url}" download="${key}.wav">WAV</a>
+          </div>
+        `;
+
+        const slider = row.querySelector('input[type="range"]');
+        const soloBtn = row.querySelector(".solo-btn");
+        const muteBtn = row.querySelector(".mute-btn");
+
+        mixerState[key] = { volume: 1, mute: false, solo: false };
+
+        slider.addEventListener("input", e => {
+          mixerState[key].volume = parseFloat(e.target.value);
+          applyMix();
+        });
+
+        soloBtn.addEventListener("click", () => {
+          mixerState[key].solo = !mixerState[key].solo;
+          soloBtn.classList.toggle("is-solo", mixerState[key].solo);
+          applyMix();
+        });
+
+        muteBtn.addEventListener("click", () => {
+          mixerState[key].mute = !mixerState[key].mute;
+          muteBtn.classList.toggle("is-mute", mixerState[key].mute);
+          applyMix();
+        });
+
+        tracksContainer.appendChild(row);
+      }
+    }
+
+    async function loadStemBuffers(stemsMap) {
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      buffers = {};
+      durationSec = 0;
+
+      for (const [key, url] of Object.entries(stemsMap)) {
+        const res = await fetch(url);
+        const arrBuf = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arrBuf);
+        buffers[key] = decoded;
+        if (decoded.duration > durationSec) durationSec = decoded.duration;
+      }
+
+      offsetSec = 0;
+      clock.textContent = `00:00 / ${formatTime(durationSec)}`;
+    }
+
+    splitBtn.addEventListener("click", async () => {
+      const file = audioInput.files[0];
+      if (!file) {
+        statusText.textContent = "Selecciona primero un archivo de audio.";
+        return;
+      }
+
+      stopAudio(true);
+      mixerPanel.classList.add("hidden");
+      splitBtn.disabled = true;
+      statusText.textContent = "Subiendo y separando pistas en el servidor...";
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      try {
+        // Cambia la URL si tu backend corre en otro puerto o dominio
+        const response = await fetch("/separate", {
+          method: "POST",
+          body: formData
+        });
+        if (!response.ok) {
+          throw new Error(`Error ${response.status}: ${await response.text()}`);
+        }
+
+        const data = await response.json();
+        renderTracks(data.stems);
+        await loadStemBuffers(data.stems);
+        mixerPanel.classList.remove("hidden");
+        statusText.textContent = "Pistas listas. Usa Solo, Mute o el deslizador de volumen.";
+      } catch (err) {
+        statusText.textContent = `No se pudieron cargar las pistas: ${err.message}`;
+      } finally {
+        splitBtn.disabled = false;
+      }
+    });
+
+    playBtn.addEventListener("click", () => {
+      if (!playing) {
+        playAudio();
+      } else {
+        offsetSec += ctx.currentTime - startedAt;
+        stopAudio(false);
+      }
+    });
+
+    stopBtn.addEventListener("click", () => stopAudio(true));
+  </script>
+</body>
+</html>
